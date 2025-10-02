@@ -1,0 +1,1 @@
+this folder should be for the images that is to be segmented
