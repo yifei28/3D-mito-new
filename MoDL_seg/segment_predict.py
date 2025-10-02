@@ -1,6 +1,17 @@
+import os
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'  # Suppress TF info/warning messages
+os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'  # Disable oneDNN optimizations message
+
+import warnings
+warnings.filterwarnings('ignore', category=DeprecationWarning)
+warnings.filterwarnings('ignore', category=FutureWarning)
+
+# Suppress TensorFlow logging warnings
+import logging
+logging.getLogger('tensorflow').setLevel(logging.ERROR)
+
 import cv2
 import numpy as np
-import os
 from glob import glob
 from pathlib import Path
 from PIL import Image
@@ -8,7 +19,9 @@ import tensorflow as tf
 from tensorflow.keras.models import *
 from tensorflow.keras.preprocessing.image import load_img, img_to_array, array_to_img
 import shutil
-
+import preprocess
+import postprocess
+import tifffile
 
 def clear_files(folders):
     for root, dirs, files in os.walk(folders):
@@ -60,15 +73,24 @@ def rename_images(path):
 
 def test(test_path):
     # Create test data
+    print(f"\n[SEGMENT LOG] ========================================")
+    print(f"[SEGMENT LOG] test_path: {test_path}")
     i = 0
     imgs = glob(test_path + "*")
+    print(f"[SEGMENT LOG] Found {len(imgs)} patch files")
+    print(f"[SEGMENT LOG] Files in glob order:")
+    for idx, f in enumerate(imgs):
+        print(f"[SEGMENT LOG]   [{idx}] {os.path.basename(f)}")
+
     imgdatas = np.ndarray((len(imgs), output_pixel, output_pixel, 1), dtype=np.uint8)
     for imgname in imgs:
         midname = imgname[imgname.rindex("/") + 1:]
-        img = load_img('../test/' + midname, color_mode='grayscale')
+        print(f"[SEGMENT LOG] Processing index {i}: {midname}")
+        img = load_img('/Al_Applications/MoDL/test/' + midname, color_mode='grayscale')
         img = img_to_array(img)
         imgdatas[i] = img
         i += 1
+
     np.save(npy_path + 'imgs_test.npy', imgdatas)
 
     # Convert images to float32 and normalize it
@@ -78,15 +100,18 @@ def test(test_path):
     imgs_test -= mean
 
     # Load the trained model and predict
-    model = load_model('../model/U-RNet+.hdf5')
+    model = load_model('/Al_Applications/MoDL/model/U-RNet+.hdf5')
     imgs_mask_test = model.predict(imgs_test, batch_size=1, verbose=1)
     np.save(npy_path + 'imgs_mask_test.npy', imgs_mask_test)
     imgs_mask_test[imgs_mask_test > 0.7] = 1
     imgs_mask_test[imgs_mask_test <= 0.7] = 0
+    print(f"[SEGMENT LOG] Saving {imgs_mask_test.shape[0]} segmented patches to {test_save}bw/")
     for i in range(imgs_mask_test.shape[0]):
         img = imgs_mask_test[i]
         img = array_to_img(img)
-        img.save(test_save + "bw/%d.tif" % i)
+        output_name = test_save + "bw/%d.tif" % i
+        img.save(output_name)
+        print(f"[SEGMENT LOG] Saved segmentation result: {output_name}")
     return model
 
 
@@ -129,24 +154,42 @@ def process_pseudo(path, pseudo):
 
 
 def stitch(image_dir, output_dir, positions, order, num_positions):
+    print(f"\n[STITCH LOG] ========================================")
+    print(f"[STITCH LOG] image_dir: {image_dir}")
+    print(f"[STITCH LOG] output_dir: {output_dir}")
+    print(f"[STITCH LOG] num_positions: {num_positions}")
+
     image_files = sorted(glob(os.path.join(image_dir, '*')), key=os.path.getctime)
+    print(f"[STITCH LOG] Found {len(image_files)} files")
+    print(f"[STITCH LOG] Files in order:")
+    for idx, f in enumerate(image_files):
+        print(f"[STITCH LOG]   [{idx}] {os.path.basename(f)}")
+
     images = [Image.open(image_file) for image_file in image_files]
     n = len(image_files) // num_positions
+    print(f"[STITCH LOG] n = {n} (will create {n} stitched images)")
+    print(f"[STITCH LOG] order: {order}")
+
     for i in range(n):
         new_image = Image.new('RGB', (2048, 2048), 'black')
 
         # Paste patches onto the new image according to the specified positions and order
+        print(f"[STITCH LOG] Creating stitched image {i}:")
         for j, pos_index in enumerate(order):
-            new_image.paste(images[pos_index + num_positions * i], positions[j])
-        new_image.save(os.path.join(output_dir, str(i) + '.tif'))
+            actual_index = pos_index + num_positions * i
+            print(f"[STITCH LOG]   Pasting patch {actual_index} ({os.path.basename(image_files[actual_index])}) at position {positions[j]}")
+            new_image.paste(images[actual_index], positions[j])
+        output_file = os.path.join(output_dir, str(i) + '.tif')
+        new_image.save(output_file)
+        print(f"[STITCH LOG] Saved: {output_file}")
 
 
-def merge_images(input_path, output_path):
-    num_raw = len(glob('../testraw/*'))
+def merge_images(input_path, output_path, img_name, p_value, z_index, final_img_dim, processed_folder):
+    num_raw = len(glob('/Al_Applications/MoDL/testraw/*'))
     for i in range(num_raw):
-        stitch44 = cv2.imread('../results/results_44/' + input_path + '/' + str(i) + '.tif')
-        stitch34 = cv2.imread('../results/results_34/' + input_path + '/' + str(i) + '.tif')
-        stitch43 = cv2.imread('../results/results_43/' + input_path + '/' + str(i) + '.tif')
+        stitch44 = cv2.imread('/Al_Applications/MoDL/results/results_44/' + input_path + '/' + str(i) + '.tif')
+        stitch34 = cv2.imread('/Al_Applications/MoDL/results/results_34/' + input_path + '/' + str(i) + '.tif')
+        stitch43 = cv2.imread('/Al_Applications/MoDL/results/results_43/' + input_path + '/' + str(i) + '.tif')
 
         stitch44 = cv2.bitwise_not(stitch44)
         stitch34 = cv2.bitwise_not(stitch34)
@@ -157,6 +200,14 @@ def merge_images(input_path, output_path):
         merge2 = cv2.bitwise_not(merge2)
         cv2.imwrite(output_path + '/' + str(i) + '.tif', merge2)
 
+        if p_value == "bw":
+            assert os.path.exists(processed_folder), "Target folder does not exist."
+            output_name = f"{z_index}.tif"
+            output_path_full = os.path.join(processed_folder, output_name)
+            resized_img = cv2.resize(merge2, (final_img_dim, final_img_dim), interpolation=cv2.INTER_AREA)
+            cv2.imwrite(output_path_full, resized_img)
+            print(f"Image saved as {output_name} in {processed_folder}")
+            
 
 if __name__ == "__main__":
     gpus = tf.config.experimental.list_physical_devices('GPU')
@@ -168,65 +219,143 @@ if __name__ == "__main__":
     else:
         tf.config.set_visible_devices([], 'GPU')
 
+
     # Segment
-    img_paths = "../testraw/"
+    img_paths = "/Al_Applications/MoDL/testraw/" # temporary folder for storing processed images
+    tif_paths = "/Al_Applications/MoDL/images/" # where the raw image are stored
     input_pixel = 2048
     output_pixel = 512
+    final_img_dim = 1590
+    z_stack_len = 1
 
-    test_folders = ["44", "43", "34"]
-    for folder in test_folders:
-        path_save = f"../test/test_{folder}/"
-        clear_files(path_save)
-        npy_path = f"../npydata/npydata_{folder}/"
-        clear_files(npy_path)
-        test_save = f"../results/results_{folder}/"
-        clear_files(test_save)
-        pseudo_save = f"../results/results_{folder}/pseudo/"
-        clear_files(pseudo_save)
+    images = glob(os.path.join(tif_paths, "*.tif"))
+    assert len(images) > 0, "No images found in the specified directory."
 
-        crop_images(folder)
-        rename_images(path_save)
-        test(path_save)
-        process_pseudo(path_save, pseudo_save)
+    processed_folder = "/Al_Applications/MoDL/processed_images/"
+    final_images_path = "/Al_Applications/MoDL/final_images/"
 
-    # Paste patches onto the new image according to the specified positions and order
-    final_results = '../final_results/'
-    
-    source_results = {'bw': '../final_results/bw', 'pseudo': '../final_results/pseudo'}
-    results_folder = '../results/'
-    for category, folder in source_results.items():
-        for filename in os.listdir(folder):
-            if filename.endswith('.tif'):
-                src_file_path = os.path.join(folder, filename)
-                results_filename = f"{filename.split('.')[0]}_{category}.tif"
-                dest_file_path = os.path.join(results_folder, results_filename)
-                shutil.copy(src_file_path, dest_file_path)
-    print("Images have been saved to 'final_results' and 'results'")
+    for image_path in images:
+        img_name = os.path.basename(image_path)
+        print(f"Processing image: {img_name}")
+        stack = tifffile.imread(image_path)
 
-    clear_files(final_results)
-    p_values = ["bw", "pseudo"]
-    positions_44 = [(0, 0), (512, 0), (1024, 0), (1536, 0),
-                    (0, 512), (512, 512), (1024, 512), (1536, 512),
-                    (0, 1024), (512, 1024), (1024, 1024), (1536, 1024),
-                    (0, 1536), (512, 1536), (1024, 1536), (1536, 1536)]
-    order_44 = [0, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 4, 5, 6, 7]
+        # Handle different image formats
+        if stack.ndim == 2:
+            # Single 2D grayscale image
+            stack = np.expand_dims(stack, axis=0)
+            print(f"Single-layer grayscale image detected, reshaped to {stack.shape}")
+        elif stack.ndim == 3:
+            # Check if it's a multichannel image (H×W×C) or z-stack (Z×H×W)
+            if stack.shape[2] in [1, 3, 4]:
+                # Multichannel image (H×W×C format) - convert to grayscale
+                print(f"Multichannel image detected: {stack.shape} (H×W×C)")
+                if stack.shape[2] == 3:
+                    # RGB to grayscale conversion (weighted average)
+                    stack = np.dot(stack[..., :3], [0.299, 0.587, 0.114]).astype(stack.dtype)
+                    print(f"Converted RGB to grayscale: {stack.shape}")
+                elif stack.shape[2] == 4:
+                    # RGBA - ignore alpha channel and convert RGB to grayscale
+                    stack = np.dot(stack[..., :3], [0.299, 0.587, 0.114]).astype(stack.dtype)
+                    print(f"Converted RGBA to grayscale: {stack.shape}")
+                elif stack.shape[2] == 1:
+                    # Single channel, just remove the channel dimension
+                    stack = stack[:, :, 0]
+                    print(f"Single channel image, reshaped to: {stack.shape}")
 
-    positions_43 = [(0, 256), (512, 256), (1024, 256), (1536, 256),
-                    (0, 768), (512, 768), (1024, 768), (1536, 768),
-                    (0, 1280), (512, 1280), (1024, 1280), (1536, 1280)]
-    order_43 = [0, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3]
+                # Now it's 2D, add z-dimension
+                stack = np.expand_dims(stack, axis=0)
+                print(f"Final shape for processing: {stack.shape}")
+            else:
+                # True z-stack (Z×H×W format)
+                print(f"Z-stack detected with {stack.shape[0]} slices, shape: {stack.shape}")
+        elif stack.ndim == 4:
+            # 4D array: (Z×H×W×C) - z-stack with color channels
+            print(f"4D z-stack detected: {stack.shape} (Z×H×W×C)")
+            if stack.shape[3] in [3, 4]:
+                # RGB or RGBA z-stack - convert each slice to grayscale
+                print(f"Converting {stack.shape[0]} RGB slices to grayscale...")
+                grayscale_slices = []
+                for z_idx in range(stack.shape[0]):
+                    slice_rgb = stack[z_idx]
+                    slice_gray = np.dot(slice_rgb[..., :3], [0.299, 0.587, 0.114]).astype(stack.dtype)
+                    grayscale_slices.append(slice_gray)
+                stack = np.stack(grayscale_slices, axis=0)
+                print(f"Converted to grayscale z-stack: {stack.shape}")
+            elif stack.shape[3] == 1:
+                # Single channel with explicit dimension - remove it
+                stack = stack[:, :, :, 0]
+                print(f"Single channel z-stack, reshaped to: {stack.shape}")
+            else:
+                raise ValueError(f"Unexpected number of channels in 4D array: {stack.shape[3]}")
+        else:
+            raise ValueError(f"Unexpected image dimensions: {stack.shape}")
 
-    positions_34 = [(256, 0), (768, 0), (1280, 0),
-                    (256, 512), (768, 512), (1280, 512),
-                    (256, 1024), (768, 1024), (1280, 1024),
-                    (256, 1536), (768, 1536), (1280, 1536)]
-    order_34 = [0, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3]
+        for z in range(stack.shape[0]):
+            img = stack[z]
+            tifffile.imwrite(os.path.join(img_paths, f"{z}.tif"), img)
+            preprocess.modify_tif_dim(img_paths, stack[0].shape[0], input_pixel)
 
-    for p in p_values:
-        stitch(f"../results/results_44/{p}/", f"../results/results_44/{p}_stitch/", positions_44, order_44, 16)
-        stitch(f"../results/results_43/{p}/", f"../results/results_43/{p}_stitch/", positions_43, order_43, 12)
-        stitch(f"../results/results_34/{p}/", f"../results/results_34/{p}_stitch/", positions_34, order_34, 12)
-        merge_images(f'{p}_stitch', f'../final_results/{p}/')
-        
+            test_folders = ["44", "43", "34"]
+            for folder in test_folders:
+                path_save = f"/Al_Applications/MoDL/test/test_{folder}/"
+                clear_files(path_save)
+                npy_path = f"/Al_Applications/MoDL/npydata/npydata_{folder}/"
+                clear_files(npy_path)
+                test_save = f"/Al_Applications/MoDL/results/results_{folder}/"
+                clear_files(test_save)
+                pseudo_save = f"/Al_Applications/MoDL/results/results_{folder}/pseudo/"
+                clear_files(pseudo_save)
 
-    print("All done")
+                crop_images(folder)
+                rename_images(path_save)
+                test(path_save)
+                process_pseudo(path_save, pseudo_save)
+
+            # Paste patches onto the new image according to the specified positions and order
+            final_results = '/Al_Applications/MoDL/final_results/'
+
+            source_results = {'bw': '/Al_Applications/MoDL/final_results/bw', 'pseudo': '/Al_Applications/MoDL/final_results/pseudo'}
+            results_folder = '/Al_Applications/MoDL/results/'
+            for category, folder in source_results.items():
+                for filename in os.listdir(folder):
+                    if filename.endswith('.tif'):
+                        src_file_path = os.path.join(folder, filename)
+                        results_filename = f"{filename.split('.')[0]}_{category}.tif"
+                        dest_file_path = os.path.join(results_folder, results_filename)
+                        shutil.copy(src_file_path, dest_file_path)
+            print("Images have been saved to 'final_results' and 'results'")
+
+            clear_files(final_results)
+            p_values = ["bw", "pseudo"]
+            positions_44 = [(0, 0), (512, 0), (1024, 0), (1536, 0),
+                            (0, 512), (512, 512), (1024, 512), (1536, 512),
+                            (0, 1024), (512, 1024), (1024, 1024), (1536, 1024),
+                            (0, 1536), (512, 1536), (1024, 1536), (1536, 1536)]
+            order_44 = [0, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 4, 5, 6, 7]
+
+            positions_43 = [(0, 256), (512, 256), (1024, 256), (1536, 256),
+                            (0, 768), (512, 768), (1024, 768), (1536, 768),
+                            (0, 1280), (512, 1280), (1024, 1280), (1536, 1280)]
+            order_43 = [0, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3]
+
+            positions_34 = [(256, 0), (768, 0), (1280, 0),
+                            (256, 512), (768, 512), (1280, 512),
+                            (256, 1024), (768, 1024), (1280, 1024),
+                            (256, 1536), (768, 1536), (1280, 1536)]
+            order_34 = [0, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3]
+
+            for p in p_values:
+                stitch(f"/Al_Applications/MoDL/results/results_44/{p}/", f"/Al_Applications/MoDL/results/results_44/{p}_stitch/", positions_44, order_44, 16)
+                stitch(f"/Al_Applications/MoDL/results/results_43/{p}/", f"/Al_Applications/MoDL/results/results_43/{p}_stitch/", positions_43, order_43, 12)
+                stitch(f"/Al_Applications/MoDL/results/results_34/{p}/", f"/Al_Applications/MoDL/results/results_34/{p}_stitch/", positions_34, order_34, 12)
+                merge_images(f'{p}_stitch', f'/Al_Applications/MoDL/final_results/{p}/', img_name, p, z, final_img_dim, processed_folder)
+
+            clear_files(img_paths)
+            print(f"Z-slice {z} done")
+
+        # After all z-slices are processed, combine them into a z-stack
+        print(f"Combining {stack.shape[0]} slices into z-stack...")
+        postprocess.combine_tif_to_zstack(processed_folder, final_images_path + img_name)
+        print(f"Z-stack TIFF created successfully at {final_images_path + img_name}")
+        clear_files(processed_folder)
+        print(f"Image {img_name} done.")

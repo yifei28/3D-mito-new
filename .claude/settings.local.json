@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__get-library-docs",
+      "Bash(python:*)",
+      "Bash(taskkill:*)",
+      "Bash(pip install:*)",
+      "Bash(venvScripts:*)",
+      "Bash(\"venv\\Scripts\\python.exe\" -m pip install pandas plotly scipy scikit-image)",
+      "Bash(\"..\\venv\\Scripts\\python.exe\" test_morphology_3d.py)",
+      "Bash(venvScriptspython.exe -c \"from skimage.feature import peak_local_max; import inspect; print(inspect.signature(peak_local_max))\")",
+      "Bash(venv/Scripts/python.exe:*)",
+      "WebSearch",
+      "WebFetch(domain:skeleton-analysis.org)",
+      "WebFetch(domain:plotly.com)",
+      "Bash(netstat:*)",
+      "Bash(findstr:*)",
+      "Bash(docker-compose up:*)",
+      "Bash(docker-compose:*)",
+      "Bash(curl -s http://localhost:8502/health)",
+      "Bash(timeout 15 docker-compose logs -f --tail=20)",
+      "Bash(docker exec:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

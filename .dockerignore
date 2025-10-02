@@ -1,0 +1,64 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
+
+# Git
+.git/
+.gitignore
+
+# Temporary files
+temp/
+*.tmp
+*.bak
+*.tif
+*.tiff
+*.hdf5
+
+# Large data files (will be mounted as volumes)
+streamlit_results/
+results/
+final_results/
+npydata/
+deform/
+
+# Documentation
+*.md
+!README.md
+paper/
+
+# Claude artifacts
+.claude/
+CLAUDE.md
+BUGFIX_LOG.md
+STREAMLIT_GUIDE.md
+MITOCHONDRIAL_ANALYSIS_LITERATURE_REVIEW.md
+processing_history.json
+
+# Jupyter
+*.ipynb
+.ipynb_checkpoints/
+
+# Test files
+test_*.py
+check_*.py

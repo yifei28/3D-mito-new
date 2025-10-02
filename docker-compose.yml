@@ -1,0 +1,48 @@
+services:
+  modl-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: modl-mitochondrial-analysis
+    ports:
+      - "8501:8501"  # Streamlit app
+      - "8502:8502"  # Health check API
+    volumes:
+      # Mount directories for persistent data
+      - ./model:/app/model
+      - ./images:/app/images
+      - ./streamlit_results:/app/streamlit_results
+      - ./temp:/app/temp
+      - ./test:/app/test:ro
+      - ./testraw:/app/testraw:ro
+      # Mount for development (enables hot reload)
+      - ./app.py:/app/app.py
+      - ./core:/app/core
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TF_CPP_MIN_LOG_LEVEL=2  # Reduce TensorFlow logging
+      - STREAMLIT_SERVER_HEADLESS=true
+      - STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8502/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Resource limits (adjust based on your hardware)
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 8G
+        reservations:
+          cpus: '2'
+          memory: 4G
+
+# Optional: Add a volume for model storage if you want it separate
+volumes:
+  model_data:
+    driver: local
+  results_data:
+    driver: local

@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+.venv
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Model files (too large for git)
+model/*.hdf5
+model/*.h5
+model/*/*.pkl
+model/.DS_Store
+
+# Data directories (generated/temporary files)
+images/
+testraw/*.tif
+test/**/*.tif
+npydata/**/*.npy
+results/**/*.tif
+final_results/**/*.tif
+final_results/**/*.png
+final_results/**/*.csv
+final_results/**/*.tsv
+final_images/
+processed_images/
+streamlit_results/
+tobeprocessed/
+temp/
+
+# Training data
+deform/train/
+deform/label/
+
+# Processing artifacts
+*.npy
+processing_history.json
+nul
+
+# Paper/documentation drafts
+paper/
+
+# Logs
+*.log
