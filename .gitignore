@@ -24,7 +24,6 @@ model/*/*.pkl
 model/.DS_Store
 
 # Data directories (generated/temporary files)
-images/
 testraw/*.tif
 test/**/*.tif
 npydata/**/*.npy
